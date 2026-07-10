@@ -1,0 +1,96 @@
+"""
+Builder for Prompt 1 Part B: Geography_Top_Cities.
+
+For each campaign, for each relevant conversion slot independently, rank
+cities by that slot's total descending and take top 2 (value > 0). Group
+campaigns into Grad / APEX & Transfer / Summer sections.
+"""
+from __future__ import annotations
+
+from ..transforms.aggregate import aggregate_by, apply_campaign_merges, _num
+from ..transforms.conversions import canonical_name, slot_names_for
+
+# which geo slots each campaign group uses (per the document)
+DEFAULT_SLOTS = ["01", "02", "03", "04"]
+OTD_SLOTS = ["01", "02", "03"]
+BIOMED_SLOTS = ["01", "02", "03", "04"]
+SUMMER_SLOTS = ["01"]
+
+
+def _slots_for(raw: str) -> list[str]:
+    low = raw.lower()
+    if "occupational therapy" in low:
+        return OTD_SLOTS
+    if "biomedical" in low:
+        return BIOMED_SLOTS
+    if "summer" in low:
+        return SUMMER_SLOTS
+    return DEFAULT_SLOTS
+
+
+def _section_for(raw: str) -> str:
+    low = raw.lower()
+    if "summer" in low:
+        return "Summer Programs"
+    if "apex" in low or "transfer" in low:
+        return "APEX & Transfer"
+    return "Grad Campaigns"
+
+
+def build_geography(adapter, config, ttd_output_order: list[str]) -> dict:
+    merges = config.get("campaign_merges", {})
+    conv_map = config["conversion_mapping"]
+    geo = apply_campaign_merges(adapter.get_geo_data(), merges)
+
+    sections: dict[str, list] = {"Grad Campaigns": [], "APEX & Transfer": [], "Summer Programs": []}
+
+    # preserve TTD_Output ordering
+    seen = {}
+    for r in geo:
+        seen.setdefault(r["dimensions"]["campaign"], True)
+
+    ordered_campaigns = [c for c in _order_by(geo, ttd_output_order)]
+
+    for raw in ordered_campaigns:
+        rows = [r for r in geo if r["dimensions"]["campaign"] == raw]
+        slots = _slots_for(raw)
+        slot_labels = slot_names_for(raw, conv_map)
+        entry = {"Campaign": canonical_name(raw, conv_map), "pairs": []}
+        for slot in slots:
+            metric_key = _geo_metric_key(rows, slot)
+            agg = aggregate_by(rows, ["city"], [metric_key]) if metric_key else []
+            agg = [a for a in agg if _num(a["metrics"].get(metric_key)) > 0]
+            agg.sort(key=lambda a: _num(a["metrics"].get(metric_key)), reverse=True)
+            top2 = [a["dimensions"]["city"] for a in agg[:2]]
+            label = slot_labels.get(f"Conv_{slot}", f"Conv_{slot}")
+            entry["pairs"].append({
+                "label": label,
+                "city_1": top2[0] if len(top2) > 0 else "—",
+                "city_2": top2[1] if len(top2) > 1 else "—",
+            })
+        sections[_section_for(raw)].append(entry)
+
+    return sections
+
+
+def _geo_metric_key(rows, slot):
+    if not rows:
+        return None
+    for k in rows[0]["metrics"]:
+        if str(slot) in str(k):
+            return k
+    return None
+
+
+def _order_by(geo, ttd_order):
+    present = []
+    for name in ttd_order:
+        for r in geo:
+            if r["dimensions"]["campaign"] not in present and \
+               name.lower() in str(r["dimensions"]["campaign"]).lower():
+                present.append(r["dimensions"]["campaign"])
+    # append any not covered by the TTD order
+    for r in geo:
+        if r["dimensions"]["campaign"] not in present:
+            present.append(r["dimensions"]["campaign"])
+    return present

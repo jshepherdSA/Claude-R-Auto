@@ -1,0 +1,135 @@
+client: Xavier University
+description: >
+  Deterministic Xavier TTD (Display) + Google Ads monthly report pipeline.
+  TTD data pulled from Whatagraph (source 725979); Google Ads from source 725978
+  or from CSV exports. Encodes the logic from "Xavier University — TTD Prompt
+  Workflow v3.0" as fixed configuration.
+
+# ---------------------------------------------------------------------------
+# Whatagraph source IDs
+# ---------------------------------------------------------------------------
+sources:
+  trade_desk:
+    source_id: 725979
+    currency: USD
+  google_ads:
+    source_id: 725978
+    currency: USD
+
+# ---------------------------------------------------------------------------
+# Report-type mapping: each of the document's 8 TTD "tabs" maps to a
+# Whatagraph report_type + dimensions. Confirmed against source 725979.
+# The primary campaign-performance query uses ad_group_performance because
+# reach_and_frequency_by_campaign is unreliable ("data not ready").
+# ---------------------------------------------------------------------------
+ttd_report_map:
+  campaign_data:
+    report_type: ad_group_performance
+    dimensions: [campaign, ad_group]
+  creatives_data:
+    report_type: ad_group_performance
+    dimensions: [campaign, creative]
+  day_data:
+    report_type: time_of_day
+    dimensions: [campaign, day_of_week]
+  hour_data:
+    report_type: time_of_day
+    dimensions: [campaign, report_hour_utc]
+  browser_data:
+    report_type: browser
+    dimensions: [campaign, browser]
+  device_data:
+    report_type: browser
+    dimensions: [campaign, device_type]
+  inventory_data:
+    report_type: site
+    dimensions: [campaign, site, app_name]
+  geo_data:
+    report_type: geo
+    dimensions: [campaign, city]
+
+# ---------------------------------------------------------------------------
+# Addiction Counseling merge: fuzzy-match ALL of these into one combined
+# "Addiction Counseling" campaign before any other processing.
+# ---------------------------------------------------------------------------
+campaign_merges:
+  "Addiction Counseling":
+    match_contains: "addiction counseling"   # case-insensitive; catches Targeting/Retargeting + year prefixes
+
+# ---------------------------------------------------------------------------
+# Conversion slot mapping (Conv_01..Conv_07). The column POSITION in the data
+# is fixed (slot 01 -> Conv_01, etc.); this table names what each slot means
+# per campaign, used for PPTX headers. Match campaign by fuzzy contains.
+# "(not used)" slots are captured but not displayed.
+# ---------------------------------------------------------------------------
+conversion_mapping:
+  default:                      # any campaign not matched below
+    Conv_01: App Completed
+    Conv_02: Apply
+    Conv_04: Program Specific
+    Conv_07: Request Info
+  overrides:
+    - match: occupational therapy
+      name: Occupational Therapy (OTD)
+      slots: {Conv_01: OTD Admission, Conv_02: OTD Department, Conv_03: Apply Page, Conv_04: OT Home Page, Conv_07: Request Info}
+    - match: biomedical
+      name: MA Biomedical Sciences
+      slots: {Conv_01: Program Page, Conv_02: Osteopathic Medicine Page, Conv_04: Apply, Conv_07: Request Info}
+    - match: summer
+      name: Summer Programs
+      slots: {Conv_01: Program Specific}
+  # canonical display names (column A of TTD_Output must use these, not raw TTD names)
+  canonical_names:
+    - {match: criminal justice, name: Criminal Justice}
+    - {match: addiction counseling, name: Addiction Counseling}
+    - {match: macc, name: MACC}
+    - {match: mat, name: MAT}
+    - {match: occupational therapy, name: Occupational Therapy (OTD)}
+    - {match: school counseling, name: School Counseling}
+    - {match: sport admin, name: Sport Admin}
+    - {match: theology, name: Theology}
+    - {match: analytics, name: Williams Business Analytics}
+    - {match: american founding, name: American Founding Certificate}
+    - {match: coaching, name: Coaching Ed Certificate}
+    - {match: instructional design, name: Instructional Design}
+    - {match: neurodiversity, name: Neurodiversity Certificate}
+    - {match: elearning, name: eLearning Design}
+    - {match: apex, name: Adult Education APEX}
+    - {match: transfer, name: Transfer Students}
+    - {match: biomedical, name: MA Biomedical Sciences}
+
+# ---------------------------------------------------------------------------
+# Site ranking rules (Inventory_data -> Top 5 sites)
+# ---------------------------------------------------------------------------
+site_ranking:
+  rank_by: conversions        # then clicks, then impressions
+  tiebreakers: [clicks, impressions]
+  top_n: 5
+  skip_if:
+    site_is_tail_aggregate: true          # literal "[tail aggregate]"
+    site_is_pure_numeric: true
+    site_is_bundle_id: true               # reverse-domain e.g. com.vitastudio.mahjong
+    app_name_non_empty: true
+  combine_same_domain: true               # yahoo.com + mail.yahoo.com -> "Yahoo"
+
+# ---------------------------------------------------------------------------
+# PPTX template
+# ---------------------------------------------------------------------------
+template:
+  pptx_path: assets/templates/Xavier_Template_2_0.pptx
+  display_slide_marker: "DISPLAY ADS"
+  google_slide_marker: "GOOGLE ADS"
+  linkedin_slide_marker: "LINKEDIN ADS"
+  meta_slide_marker: "META ADS"
+
+# ---------------------------------------------------------------------------
+# Slide ordering for the deck
+# ---------------------------------------------------------------------------
+slide_order:
+  - grad          # regular campaigns, in TTD_Output order
+  - apex          # name contains "APEX"
+  - transfer      # name contains "Transfer"
+  - summer        # name contains "Summer", in TTD_Output order
+
+output:
+  xlsx_tabs: [TTD Output, Geography_Top_Cities, Google_Output]
