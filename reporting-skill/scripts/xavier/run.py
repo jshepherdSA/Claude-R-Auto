@@ -74,11 +74,16 @@ def main():
     OUTPUT_DIR.mkdir(exist_ok=True)
 
     print("Building TTD_Output...")
-    ttd = build_ttd_output(adapter, config)
+    site_warnings = []
+    ttd = build_ttd_output(adapter, config, site_warnings=site_warnings)
     (OUTPUT_DIR / f"xavier_{args.month}_ttd_output.json").write_text(json.dumps(ttd, indent=2, default=str))
     active = [r for r in ttd if not r.get("_inactive")]
     inactive = [r for r in ttd if r.get("_inactive")]
     print(f"  {len(active)} active, {len(inactive)} inactive campaigns")
+    if site_warnings:
+        print(f"  {len(site_warnings)} campaign(s) with <4 ranked sites:")
+        for w in site_warnings:
+            print(f"    site shortfall: {w}")
 
     print("Building Geography_Top_Cities...")
     order = [r["Campaign"] for r in active]

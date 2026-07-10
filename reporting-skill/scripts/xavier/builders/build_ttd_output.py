@@ -14,7 +14,10 @@ from ..transforms import rankings as rk
 from ..transforms import formatting as fmt
 
 
-def build_ttd_output(adapter, config) -> list[dict]:
+def build_ttd_output(adapter, config, site_warnings=None) -> list[dict]:
+    """Build the TTD_Output rows. If `site_warnings` (a list) is passed,
+    top_sites appends a diagnostic for any active campaign that ranks <4
+    sites, so short lists surface in the run log rather than silently."""
     merges = config.get("campaign_merges", {})
     conv_map = config["conversion_mapping"]
 
@@ -45,7 +48,9 @@ def build_ttd_output(adapter, config) -> list[dict]:
         hour_vals = rk.top_hours(sub(hours))
         browser_names = rk.top_browsers(sub(browsers))
         device = rk.top_device(sub(devices))
-        site_names = rk.top_sites(sub(inventory), config["site_ranking"])
+        site_names = rk.top_sites(sub(inventory), config["site_ranking"],
+                                  campaign=canonical_name(raw, conv_map),
+                                  warnings=site_warnings)
 
         out.append({
             "Campaign": canonical_name(raw, conv_map),
