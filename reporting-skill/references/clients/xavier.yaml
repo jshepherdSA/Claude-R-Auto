@@ -46,7 +46,15 @@ ttd_report_map:
     dimensions: [campaign, site, app_name]
   geo_data:
     report_type: geo
-    dimensions: [campaign, city]
+    dimensions: [campaign]   # the geo place dimension is appended from geo_dimension below
+
+# Geography place dimension on the geo report. `city` is the document's
+# original grain, but Whatagraph city-level data generation is broken
+# upstream for source 725979 (confirmed 2026-07: every city fetch returns
+# "Data generation failed"; metro works). Flip back to `city` once fixed.
+# Metro values are DMA names, e.g. "Cincinnati OH", "Washington DC
+# (Hagerstown MD)".
+geo_dimension: metro
 
 # ---------------------------------------------------------------------------
 # Addiction Counseling merge: fuzzy-match ALL of these into one combined

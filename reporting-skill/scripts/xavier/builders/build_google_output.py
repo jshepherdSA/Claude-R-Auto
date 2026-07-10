@@ -34,8 +34,9 @@ def build_google_output(adapter, config) -> list[dict]:
         )
         cpc = fmt.cpc(total_cost, clk)
 
-        days = _top_dim_by_conv(prows, ["day_of_week", "Day of week"], 2)
-        hours = _top_dim_by_conv(prows, ["hour_of_day", "Hour of day"], 2)
+        days = [str(d).title() for d in
+                _top_dim_by_conv(prows, ["segments.day_of_week", "day_of_week", "Day of week"], 2)]
+        hours = _top_dim_by_conv(prows, ["segments.hour", "hour_of_day", "Hour of day"], 2)
         kw = _top_keywords([r for r in keywords if _camp(r) == camp], 4)
         top_pct = _top_of_page(camp, top_page)
 
@@ -97,12 +98,17 @@ def _kw_key(rows):
 
 
 def _top_of_page(campaign, top_page_rows):
+    """metrics.top_impression_percentage per campaign (campaign report; the
+    source exposes no URL dimension for this metric)."""
     for r in top_page_rows:
         if _camp(r) == campaign:
-            domain = str(list(r["dimensions"].values())[-1]).lower()
-            if "you" in domain:   # the client's own domain marker
-                val = _num(list(r["metrics"].values())[0])
-                return f"{val * 100:.2f}%" if val <= 1 else f"{val:.2f}%"
+            metrics = r["metrics"]
+            val = _num(next(
+                (v for k, v in metrics.items() if "top_impression_percentage" in k),
+                next(iter(metrics.values()), 0)))
+            if val == 0:
+                return "—"
+            return f"{val * 100:.2f}%" if val <= 1 else f"{val:.2f}%"
     return "—"
 
 

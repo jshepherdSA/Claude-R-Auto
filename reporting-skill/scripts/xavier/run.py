@@ -35,8 +35,12 @@ from xavier.adapters.uploaded_xlsx import UploadedXlsxAdapter
 from xavier.builders.build_ttd_output import build_ttd_output
 from xavier.builders.build_geography import build_geography
 from xavier.builders.build_google_output import build_google_output
+from xavier.builders.populate_ttd_slides import build_display_deck
+from xavier.builders.populate_google_slides import build_google_slides
 
 OUTPUT_DIR = Path("output")
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July",
+               "August", "September", "October", "November", "December"]
 
 
 def month_bounds(month):
@@ -87,7 +91,24 @@ def main():
     (OUTPUT_DIR / f"xavier_{args.month}_google_output.json").write_text(json.dumps(gads, indent=2, default=str))
     print(f"  {len(gads)} Google campaigns")
 
-    print("\nData assembly complete. Review the JSON in output/ before running slide population.")
+    template = SKILL_ROOT / config["template"]["pptx_path"]
+    if template.exists():
+        month_label = f"{MONTH_NAMES[int(args.month.split('-')[1]) - 1]} {args.month.split('-')[0]}"
+        deck = OUTPUT_DIR / f"Xavier_Display_Google_Report_{month_label.replace(' ', '_')}.pptx"
+        print("Populating Display slides...")
+        summary = build_display_deck(template, ttd, geo, config, month_label, deck)
+        print(f"  {len(summary['campaigns'])} display slides")
+        print("Populating Google slides...")
+        gsummary = build_google_slides(template, gads, deck, month_label, deck)
+        for w in gsummary["warnings"]:
+            print(f"  WARNING: {w}")
+        for c in gsummary["dropped"]:
+            print(f"  dropped (no matching Display slide): {c}")
+        print(f"  deck: {deck} ({gsummary['slides']} slides)")
+    else:
+        print(f"\nTemplate not found at {template}; skipped slide population.")
+
+    print("\nData assembly complete. Review the JSON in output/ before distributing slides.")
 
 
 if __name__ == "__main__":

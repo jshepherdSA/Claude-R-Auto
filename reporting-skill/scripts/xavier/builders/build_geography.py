@@ -37,10 +37,25 @@ def _section_for(raw: str) -> str:
     return "Grad Campaigns"
 
 
+def _geo_place_key(rows, config) -> str:
+    """The place dimension key: the configured geo_dimension when present in
+    the rows, else whichever of metro/city the adapter emitted (the xlsx
+    adapter always emits 'city')."""
+    preferred = config.get("geo_dimension", "city")
+    if not rows:
+        return preferred
+    dims = rows[0]["dimensions"]
+    for k in (preferred, "metro", "city"):
+        if k in dims:
+            return k
+    return preferred
+
+
 def build_geography(adapter, config, ttd_output_order: list[str]) -> dict:
     merges = config.get("campaign_merges", {})
     conv_map = config["conversion_mapping"]
     geo = apply_campaign_merges(adapter.get_geo_data(), merges)
+    place_key = _geo_place_key(geo, config)
 
     sections: dict[str, list] = {"Grad Campaigns": [], "APEX & Transfer": [], "Summer Programs": []}
 
@@ -58,10 +73,10 @@ def build_geography(adapter, config, ttd_output_order: list[str]) -> dict:
         entry = {"Campaign": canonical_name(raw, conv_map), "pairs": []}
         for slot in slots:
             metric_key = _geo_metric_key(rows, slot)
-            agg = aggregate_by(rows, ["city"], [metric_key]) if metric_key else []
+            agg = aggregate_by(rows, [place_key], [metric_key]) if metric_key else []
             agg = [a for a in agg if _num(a["metrics"].get(metric_key)) > 0]
             agg.sort(key=lambda a: _num(a["metrics"].get(metric_key)), reverse=True)
-            top2 = [a["dimensions"]["city"] for a in agg[:2]]
+            top2 = [a["dimensions"][place_key] for a in agg[:2]]
             label = slot_labels.get(f"Conv_{slot}", f"Conv_{slot}")
             entry["pairs"].append({
                 "label": label,

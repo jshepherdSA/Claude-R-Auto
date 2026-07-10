@@ -38,10 +38,16 @@ def top_days(rows, n=2):
     return top_n_by_conversions(rows, "day_of_week", n)
 
 
+def _parse_hour(v) -> int:
+    """Whatagraph's report_hour_utc values are strings like '15:00'."""
+    s = str(v).strip()
+    return int(s.split(":")[0]) if ":" in s else int(_num(s))
+
+
 def top_hours(rows, n=2):
     agg = aggregate_by([r for r in rows if str(r["dimensions"].get("report_hour_utc", "")).strip() != ""], ["report_hour_utc"])
     agg.sort(key=lambda r: _conv(r["metrics"]), reverse=True)
-    return [int(_num(r["dimensions"]["report_hour_utc"])) for r in agg[:n]]
+    return [_parse_hour(r["dimensions"]["report_hour_utc"]) for r in agg[:n]]
 
 
 def top_browsers(rows, n=2):
@@ -79,6 +85,8 @@ def top_sites(rows, cfg, n=5):
         dims = r["dimensions"]
         site = str(dims.get("site", "")).strip()
         app = str(dims.get("app_name", "")).strip()
+        if app.lower() in ("n/a", "na", "none", "-", "—"):   # Whatagraph sends literal "N/A"
+            app = ""
         if site.lower() == "[tail aggregate]":
             continue
         if _is_pure_numeric(site):

@@ -53,6 +53,7 @@ def build_ttd_output(adapter, config) -> list[dict]:
             "CTR": fmt.ctr(clk, imp), "CPC": fmt.cpc(cost, clk),
             "Conv_01": int(_num(m.get("conv_01"))), "Conv_02": int(_num(m.get("conv_02"))),
             "Conv_03": int(_num(m.get("conv_03"))), "Conv_04": int(_num(m.get("conv_04"))),
+            "Conv_07": int(_num(m.get("conv_07"))),  # not a spreadsheet column; drives the slide conversion table's Request Info rules
             "Top_Creative_1": _get(creative_names, 0), "Top_Creative_2": _get(creative_names, 1),
             "Top_Day_1": _get(day_names, 0), "Top_Day_2": _get(day_names, 1),
             "Top_Time_1": _get([fmt.hour_to_range(h) for h in hour_vals], 0),
