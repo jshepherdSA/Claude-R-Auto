@@ -37,6 +37,17 @@ def _section_for(raw: str) -> str:
     return "Grad Campaigns"
 
 
+def _is_blank_place(v) -> bool:
+    """True for missing/empty geo place values, including the literal 'N/A'
+    token TTD emits for unknown geography. Exact token match (trimmed,
+    case-insensitive) — never a substring, so real names like 'Cincinnati OH'
+    pass through untouched."""
+    if v is None:
+        return True
+    s = str(v).strip()
+    return s == "" or s.upper() == "N/A"
+
+
 def _geo_place_key(rows, config) -> str:
     """The place dimension key: the configured geo_dimension when present in
     the rows, else whichever of metro/city the adapter emitted (the xlsx
@@ -72,12 +83,20 @@ def build_geography(adapter, config, ttd_output_order: list[str]) -> dict:
         slot_labels = slot_names_for(raw, conv_map)
         entry = {"Campaign": canonical_name(raw, conv_map), "pairs": []}
         for slot in slots:
+            # Fix 2: an unmapped slot (no label for this campaign) contributes
+            # no column at all — never render the raw "Conv_XX" key.
+            label = slot_labels.get(f"Conv_{slot}")
+            if not label:
+                continue
             metric_key = _geo_metric_key(rows, slot)
+            # Fix 1: drop rows whose place is blank or the literal "N/A" so it
+            # can never be ranked into a top-2 metro slot.
             agg = aggregate_by(rows, [place_key], [metric_key]) if metric_key else []
-            agg = [a for a in agg if _num(a["metrics"].get(metric_key)) > 0]
+            agg = [a for a in agg
+                   if _num(a["metrics"].get(metric_key)) > 0
+                   and not _is_blank_place(a["dimensions"].get(place_key))]
             agg.sort(key=lambda a: _num(a["metrics"].get(metric_key)), reverse=True)
             top2 = [a["dimensions"][place_key] for a in agg[:2]]
-            label = slot_labels.get(f"Conv_{slot}", f"Conv_{slot}")
             entry["pairs"].append({
                 "label": label,
                 "city_1": top2[0] if len(top2) > 0 else "—",

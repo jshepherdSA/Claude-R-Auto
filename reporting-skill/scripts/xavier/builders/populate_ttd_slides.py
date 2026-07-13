@@ -516,14 +516,19 @@ def build_display_deck(template_path, ttd_output, geography, config, month_year,
 
     def pairs_for(campaign):
         """Geography pairs, or em-dash placeholders (labels from the slot
-        mapping) when geo data is unavailable for the campaign."""
+        mapping) when geo data is unavailable for the campaign. Unmapped slots
+        contribute no column — never render a raw "Conv_XX" key."""
         pairs = geo_pairs.get(campaign)
         if pairs:
             return pairs
         from .build_geography import _slots_for
         labels = slot_names_for(campaign, config["conversion_mapping"])
-        return [{"label": labels.get(f"Conv_{s}", f"Conv_{s}"),
-                 "city_1": "—", "city_2": "—"} for s in _slots_for(campaign)]
+        out = []
+        for s in _slots_for(campaign):
+            label = labels.get(f"Conv_{s}")
+            if label:
+                out.append({"label": label, "city_1": "—", "city_2": "—"})
+        return out
 
     seq, populated = [], []
     for row in order_campaigns(ttd_output, config.get("slide_order", [])):
