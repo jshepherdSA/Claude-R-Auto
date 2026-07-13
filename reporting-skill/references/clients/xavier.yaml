@@ -124,7 +124,7 @@ site_ranking:
 # PPTX template
 # ---------------------------------------------------------------------------
 template:
-  pptx_path: assets/templates/Xavier_Template_2_0.pptx
+  pptx_path: assets/templates/Xavier_Template_3_0.pptx
   display_slide_marker: "DISPLAY ADS"
   google_slide_marker: "GOOGLE ADS"
   linkedin_slide_marker: "LINKEDIN ADS"

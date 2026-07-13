@@ -501,15 +501,21 @@ def populate_display_slide(xml: str, row: dict, geo_pairs: list, config: dict,
 
 
 def build_display_deck(template_path, ttd_output, geography, config, month_year, out_path):
-    """Assemble the deck: one populated Display slide per active campaign in
-    Grad -> APEX -> Transfer -> Summer order, then the blank Google, LinkedIn
-    and Meta template slides; the original Display template slide is removed
-    (its populated copies replace it). Returns a summary dict."""
+    """Assemble the deck: any leading template slides (e.g. the 3.0 budget/
+    divider at position 1), then one populated Display slide per active
+    campaign in Grad -> APEX -> Transfer -> Summer order, then the blank
+    Google slide, then the trailing template slides (LinkedIn, Meta). The
+    original Display template slide is removed (its populated copies replace
+    it); leading and trailing blanks pass through untouched. Returns a summary
+    dict."""
     parts = load_parts(template_path)
     t = config.get("template", {})
+    ordered = ordered_slide_parts(parts)
     display = slide_by_marker(parts, t.get("display_slide_marker", "DISPLAY ADS"))
     google = slide_by_marker(parts, t.get("google_slide_marker", "GOOGLE ADS"))
-    others = [n for n in ordered_slide_parts(parts) if n not in (display, google)]
+    disp_idx = ordered.index(display)
+    leading = ordered[:disp_idx]                                  # budget/divider
+    trailing = [n for n in ordered[disp_idx + 1:] if n != google]  # LinkedIn, Meta
 
     geo_pairs = {e["Campaign"]: e["pairs"]
                  for sec in geography.values() for e in sec}
@@ -531,6 +537,9 @@ def build_display_deck(template_path, ttd_output, geography, config, month_year,
         return out
 
     seq, populated = [], []
+    for name in leading:                                        # budget/divider
+        seq.append((parts[name].decode(), parts[slide_rels_name(name)].decode()))
+
     for row in order_campaigns(ttd_output, config.get("slide_order", [])):
         xml = populate_display_slide(parts[display].decode(), row,
                                      pairs_for(row["Campaign"]),
@@ -539,7 +548,7 @@ def build_display_deck(template_path, ttd_output, geography, config, month_year,
         populated.append(row["Campaign"])
 
     seq.append((parts[google].decode(), parts[slide_rels_name(google)].decode()))
-    for name in others:                                         # LinkedIn, Meta
+    for name in trailing:                                       # LinkedIn, Meta
         seq.append((parts[name].decode(), parts[slide_rels_name(name)].decode()))
 
     repack(parts, seq, out_path)

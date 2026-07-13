@@ -134,16 +134,36 @@ def _display_title(xml: str) -> str:
     return raw.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
 
 
-def _donut_target(rels: str):
-    """Rels target of the 340x340 donut PNG (image9.png in this template)."""
-    m = re.search(r'<Relationship\b[^>]*Target="(\.\./media/image9\.png)"[^>]*/>', rels)
-    return m.group(1) if m else None
+def _png_size(data: bytes):
+    """(width, height) parsed from a PNG's IHDR chunk — no PIL needed."""
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        return (int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
+    return None
+
+
+def _find_donut_media(parts: dict):
+    """Basename of the 340x340 PNG that backs the donut, located by DIMENSIONS
+    rather than a hardcoded name — the media file renumbers between template
+    revisions (image9.png in 2.0, image10.png in 3.0)."""
+    for name, data in parts.items():
+        if name.startswith("ppt/media/") and name.lower().endswith(".png"):
+            if _png_size(data) == (340, 340):
+                return name.rsplit("/", 1)[1]
+    return None
+
+
+def _donut_target(rels: str, donut_media):
+    """The rels Target string for the donut PNG, if this slide references it."""
+    if not donut_media:
+        return None
+    target = f"../media/{donut_media}"
+    return target if f'Target="{target}"' in rels else None
 
 
 # ---------------------------------------------------------------------------
 
 def populate_google_slide(xml: str, rels: str, row: dict, month_year: str,
-                          donut_part_name: str, warnings: list):
+                          donut_part_name: str, donut_media, warnings: list):
     """Return (slide_xml, rels_xml, donut_pct or 'skip') for one campaign."""
     # 1. campaign name (widened) + reporting period
     span = sp_span_by_text(xml, "Campaign Name")
@@ -187,7 +207,7 @@ def populate_google_slide(xml: str, rels: str, row: dict, month_year: str,
     xml = replace_span(xml, span, block)
 
     # 5. donut % label (the remaining 00.00%) + per-slide donut PNG via rels
-    donut_target = _donut_target(rels)
+    donut_target = _donut_target(rels, donut_media)
     if donut_target is None:
         warnings.append(f"{row['Campaign']}: no 340x340 donut blipFill on the "
                         f"google slide — donut/% skipped")
@@ -206,16 +226,25 @@ def build_google_slides(template_path, google_output, deck_path, month_year, out
     Returns a summary dict with the pairing, drops, and any warnings."""
     parts = load_parts(deck_path)
     ordered = ordered_slide_parts(parts)
+    donut_media = _find_donut_media(parts)
 
-    display_parts, blank_google, tail = [], None, []
-    for name in ordered:
+    # Slides before the first Display slide (e.g. the 3.0 budget/divider at
+    # position 1) are leading blanks that must stay at the front. Everything
+    # after the Display block that isn't Display/blank-Google is trailing
+    # (LinkedIn, Meta) — both groups pass through untouched.
+    first_display = next((i for i, n in enumerate(ordered)
+                          if "DISPLAY ADS" in parts[n].decode()), 0)
+    leading = ordered[:first_display]
+
+    display_parts, blank_google, trailing = [], None, []
+    for name in ordered[first_display:]:
         xml = parts[name].decode()
         if "DISPLAY ADS" in xml:
             display_parts.append(name)
         elif "GOOGLE ADS" in xml and ">Campaign Name<" in xml:
             blank_google = name
         else:
-            tail.append(name)                    # LinkedIn, Meta blanks
+            trailing.append(name)                # LinkedIn, Meta blanks
     if blank_google is None:
         raise ValueError("deck has no blank GOOGLE ADS template slide")
 
@@ -235,7 +264,7 @@ def build_google_slides(template_path, google_output, deck_path, month_year, out
             continue
         donut_part = f"ppt/media/donut_g{k}.png"
         xml, rels, pct = populate_google_slide(g_xml, g_rels, row, month_year,
-                                               donut_part, warnings)
+                                               donut_part, donut_media, warnings)
         if pct != "skip":
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
                 generate_donut_png(pct, tf.name)
@@ -244,11 +273,11 @@ def build_google_slides(template_path, google_output, deck_path, month_year, out
         pairing.append({"google": row["Campaign"], "after_display": titles[idx]})
         inserts[idx].append((xml, rels))
 
-    seq = []
+    seq = [(parts[n].decode(), parts[slide_rels_name(n)].decode()) for n in leading]
     for i, name in enumerate(display_parts):
         seq.append((parts[name].decode(), parts[slide_rels_name(name)].decode()))
         seq.extend(inserts[i])
-    for name in tail:
+    for name in trailing:
         seq.append((parts[name].decode(), parts[slide_rels_name(name)].decode()))
 
     repack(parts, seq, out_path, extra_media=media)
