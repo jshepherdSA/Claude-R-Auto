@@ -1,0 +1,96 @@
+client: Lasso
+description: >
+  Deterministic Lasso monthly report pipeline. Simpler than Xavier: no
+  conversions or geography. TTD/Display from Whatagraph source 723449, Google
+  Ads from source 722362. Everything ranks by CLICKS (primary), impressions
+  as tiebreaker. Active = impressions + clicks > 0.
+
+# ---------------------------------------------------------------------------
+# Whatagraph source IDs
+# ---------------------------------------------------------------------------
+sources:
+  trade_desk:
+    source_id: 723449
+    currency: USD
+  google_ads:
+    source_id: 722362
+    currency: USD
+
+# ---------------------------------------------------------------------------
+# Report-type mapping. All TTD tabs are grouped by ad_group because each
+# behavioral ad group is one community = one Display slide.
+# ---------------------------------------------------------------------------
+ttd_report_map:
+  adgroup_data:
+    report_type: ad_group_performance
+    dimensions: [campaign, ad_group]
+  creatives_data:
+    report_type: ad_group_performance
+    dimensions: [campaign, ad_group, creative]
+  day_data:
+    report_type: time_of_day
+    dimensions: [campaign, ad_group, day_of_week]
+  hour_data:
+    report_type: time_of_day
+    dimensions: [campaign, ad_group, report_hour_utc]
+  site_data:
+    report_type: site
+    dimensions: [campaign, ad_group, site, app]
+
+# ---------------------------------------------------------------------------
+# Campaign selection. Only these two campaigns are reported; everything else
+# (Test Ads 2026 - Display, Jefferson Pines, Open House one-offs, etc.) is
+# excluded. Matched case-insensitively by exact campaign name.
+# ---------------------------------------------------------------------------
+behavioral_campaign: "Behavioral Campaign"     # each ad group = one community
+retargeting_campaign: "Retargeting Campaign"   # aggregate -> one slide, at the end
+
+# ---------------------------------------------------------------------------
+# Community -> state mapping (maintained by hand). This is AUTHORITATIVE and
+# OVERRIDES the "-XX" state suffix in ad group names where they disagree
+# (e.g. Azalea's ad group is "-KY" but it belongs to Georgia; Eastern Pines
+# RV Park's ad group is "-GA" but it is its own Eastern Pines group).
+# A live behavioral ad group whose (suffix-stripped) community name is not
+# listed here is NOT dropped — it is warned about and placed in an "Unmapped"
+# bucket at the end so the mapping can be fixed.
+# ---------------------------------------------------------------------------
+community_state_map:
+  Alabama: [Forest Acres]
+  Georgia: [Pine Grove, Pine Terrace, Azalea, Pine Hills, Pine Lake, Pinetree Place, Thomasville]
+  Eastern Pines: [Eastern Pines RV Park]
+  Indiana: [Delaware Acres, Golden Pebble, Crestwood, Freedom Acres, Muncie]
+  North Carolina: [Liberty Estates]
+# Muncie (Google "IN-Muncie (2)") and Thomasville (Google
+# "GA-Thomasville Communities (4)") are real communities that run Google but
+# had no behavioral ad group in June — they get a Google slide only (no
+# blank-stats Display slide), placed in their state group in clicks order.
+
+# State group order in the deck. Each state group is preceded by that state's
+# divider slide (the template ships one divider per state, in this order).
+state_order: [Alabama, Georgia, Eastern Pines, Indiana, North Carolina]
+
+# ---------------------------------------------------------------------------
+# Site ranking (Top 5 sites) — clicks-first for Lasso (no conversions).
+# Same filter rules as Xavier.
+# ---------------------------------------------------------------------------
+site_ranking:
+  rank_by: clicks
+  tiebreakers: [impressions]
+  top_n: 5
+  skip_if:
+    site_is_tail_aggregate: true
+    site_is_pure_numeric: true
+    site_is_bundle_id: true
+    app_name_non_empty: true
+  combine_same_domain: true
+
+# ---------------------------------------------------------------------------
+# PPTX template
+# ---------------------------------------------------------------------------
+template:
+  pptx_path: assets/templates/Lasso_Report_Template.pptx
+  display_slide_marker: "DISPLAY ADS"
+  google_slide_marker: "GOOGLE ADS"
+
+output:
+  xlsx_tabs: [Display_Output, Google_Output]
