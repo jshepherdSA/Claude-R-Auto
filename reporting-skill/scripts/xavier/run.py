@@ -10,9 +10,14 @@ Usage:
     python run.py --month 2026-07 --source xlsx \
         --ttd-xlsx path/to/ttd.xlsx --gads-csv-dir path/to/google_csvs/
 
-Produces (in output/):
+Top-level deliverables (in output/):
+    Xavier_Report_<month>.xlsx                     (consolidated workbook)
+    Xavier_Display_Google_Report_<month>.pptx      (deck, when template present)
+    Xavier_Display_Google_Report_<month>.pdf       (QA render, produced separately)
+
+Debug artifacts (in output/debug/):
     xavier_<month>_ttd_output.json         (TTD_Output rows)
-    xavier_<month>_geography.json          (Geography_Top_Cities sections)
+    xavier_<month>_geography.json          (Geography sections)
     xavier_<month>_google_output.json      (Google_Output rows)
 
 The PPTX population steps (populate_ttd_slides, populate_google_slides) run
@@ -37,8 +42,10 @@ from xavier.builders.build_geography import build_geography
 from xavier.builders.build_google_output import build_google_output
 from xavier.builders.populate_ttd_slides import build_display_deck
 from xavier.builders.populate_google_slides import build_google_slides
+from xavier.builders.build_excel import build_excel
 
 OUTPUT_DIR = Path("output")
+DEBUG_DIR = OUTPUT_DIR / "debug"
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July",
                "August", "September", "October", "November", "December"]
 
@@ -72,11 +79,13 @@ def main():
         adapter = UploadedXlsxAdapter(config, date_from, date_till, args.ttd_xlsx, args.gads_csv_dir)
 
     OUTPUT_DIR.mkdir(exist_ok=True)
+    DEBUG_DIR.mkdir(exist_ok=True)
+    month_label = f"{MONTH_NAMES[int(args.month.split('-')[1]) - 1]} {args.month.split('-')[0]}"
 
     print("Building TTD_Output...")
     site_warnings = []
     ttd = build_ttd_output(adapter, config, site_warnings=site_warnings)
-    (OUTPUT_DIR / f"xavier_{args.month}_ttd_output.json").write_text(json.dumps(ttd, indent=2, default=str))
+    (DEBUG_DIR / f"xavier_{args.month}_ttd_output.json").write_text(json.dumps(ttd, indent=2, default=str))
     active = [r for r in ttd if not r.get("_inactive")]
     inactive = [r for r in ttd if r.get("_inactive")]
     print(f"  {len(active)} active, {len(inactive)} inactive campaigns")
@@ -85,20 +94,24 @@ def main():
         for w in site_warnings:
             print(f"    site shortfall: {w}")
 
-    print("Building Geography_Top_Cities...")
+    print("Building Geography...")
     order = [r["Campaign"] for r in active]
     geo = build_geography(adapter, config, order)
-    (OUTPUT_DIR / f"xavier_{args.month}_geography.json").write_text(json.dumps(geo, indent=2, default=str))
+    (DEBUG_DIR / f"xavier_{args.month}_geography.json").write_text(json.dumps(geo, indent=2, default=str))
     print(f"  {sum(len(v) for v in geo.values())} campaigns across {len(geo)} sections")
 
     print("Building Google_Output...")
     gads = build_google_output(adapter, config)
-    (OUTPUT_DIR / f"xavier_{args.month}_google_output.json").write_text(json.dumps(gads, indent=2, default=str))
+    (DEBUG_DIR / f"xavier_{args.month}_google_output.json").write_text(json.dumps(gads, indent=2, default=str))
     print(f"  {len(gads)} Google campaigns")
+
+    print("Building consolidated workbook...")
+    xlsx = OUTPUT_DIR / f"Xavier_Report_{month_label.replace(' ', '_')}.xlsx"
+    build_excel(ttd, geo, gads, month_label, xlsx)
+    print(f"  workbook: {xlsx}")
 
     template = SKILL_ROOT / config["template"]["pptx_path"]
     if template.exists():
-        month_label = f"{MONTH_NAMES[int(args.month.split('-')[1]) - 1]} {args.month.split('-')[0]}"
         deck = OUTPUT_DIR / f"Xavier_Display_Google_Report_{month_label.replace(' ', '_')}.pptx"
         print("Populating Display slides...")
         summary = build_display_deck(template, ttd, geo, config, month_label, deck)
@@ -113,7 +126,7 @@ def main():
     else:
         print(f"\nTemplate not found at {template}; skipped slide population.")
 
-    print("\nData assembly complete. Review the JSON in output/ before distributing slides.")
+    print("\nDone. Deliverables in output/ (.xlsx, .pptx); JSON debug data in output/debug/.")
 
 
 if __name__ == "__main__":
